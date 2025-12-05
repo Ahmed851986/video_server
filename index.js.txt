@@ -1,0 +1,68 @@
+import express from "express";
+import cors from "cors";
+import ytdl from "ytdl-core";
+import fetch from "node-fetch";
+
+const app = express();
+app.use(cors());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+// استخراج بيانات الفديو
+app.post("/extract", async (req, res) => {
+  try {
+    const url = req.body.url;
+
+    const info = await ytdl.getInfo(url);
+    const formats = ytdl.filterFormats(info.formats, "video");
+
+    const data = {
+      title: info.videoDetails.title,
+      thumbnail: info.videoDetails.thumbnails.pop().url,
+      formats: formats.map(f => ({
+        quality: f.qualityLabel,
+        mime: f.mimeType,
+        url: f.url,
+      }))
+    };
+
+    res.json(data);
+
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// تحميل الفديو بالجودة
+app.post("/download", async (req, res) => {
+  const { url, quality } = req.body;
+
+  res.header("Content-Disposition", 'attachment; filename="video.mp4"');
+
+  ytdl(url, { quality })
+    .pipe(res);
+});
+
+// تحميل الصوت فقط
+app.post("/audio", async (req, res) => {
+  const url = req.body.url;
+
+  res.header("Content-Disposition", 'attachment; filename="audio.mp3"');
+
+  ytdl(url, { filter: "audioonly" })
+    .pipe(res);
+});
+
+// صورة مصغرة
+app.post("/thumb", async (req, res) => {
+  const { url } = req.body;
+
+  const info = await ytdl.getInfo(url);
+  const thumb = info.videoDetails.thumbnails.pop().url;
+
+  res.json({ thumbnail: thumb });
+});
+
+app.listen(10000, () => {
+  console.log("API running on port 10000");
+});
